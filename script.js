@@ -11,7 +11,7 @@ const CATEGORIES = [
   { id: 'twos',   label: 'デュース (2の目)', upper: true, calc: d => count(d, 2) * 2 },
   { id: 'threes', label: 'トレイ (3の目)',   upper: true, calc: d => count(d, 3) * 3 },
   { id: 'fours',  label: 'フォア (4の目)',   upper: true, calc: d => count(d, 4) * 4 },
-  { id: 'fives',  label: 'ファイブ (5の目)', upper: true, calc: d => count(d, 5) * 5 },
+  { id: 'fives',  label: 'ファイブ ()', upper: true, calc: d => count(d, 5) * 5 },
   { id: 'sixes',  label: 'シックス (6の目)', upper: true, calc: d => count(d, 6) * 6 },
   { id: 'choice', label: 'チョイス(全部の合計)', calc: d => sum(d) },
   { id: 'four',   label: 'フォーカード(同じ目4つ以上)', calc: d => counts(d).some(c => c >= 4) ? sum(d) : 0 },
