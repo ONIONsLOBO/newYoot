@@ -149,3 +149,24 @@ h1 { margin: 0; font-size: 1.8rem; letter-spacing: 0.08em; }
   .die.rolling { animation: none; }
   .die { transition: none; }
 }
+
+/* ---- 役の説明 ---- */
+.label-btn {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px dotted var(--sea);
+  cursor: pointer;
+}
+.label-btn[aria-expanded="true"] { color: var(--sea); font-weight: 700; }
+.label-btn:focus-visible { outline: 3px solid var(--sea); outline-offset: 2px; }
+
+.card .desc td {
+  padding: 8px 14px 10px;
+  background: #f0f6f7;
+  color: var(--navy);
+  font-size: 0.85rem;
+}

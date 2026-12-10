@@ -4,24 +4,45 @@
 const count = (dice, n) => dice.filter(d => d === n).length;
 const sum = dice => dice.reduce((a, b) => a + b, 0);
 const counts = dice => [1, 2, 3, 4, 5, 6].map(n => count(dice, n));
-const sortedKey = dice => [...dice].sort().join('');
+// 出目の中に「len個連続した数字」があるか(例: len=4 なら 1234 / 2345 / 3456)
+const hasRun = (dice, len) => {
+  const s = new Set(dice);
+  for (let a = 1; a + len - 1 <= 6; a++) {
+    let ok = true;
+    for (let k = 0; k < len; k++) if (!s.has(a + k)) { ok = false; break; }
+    if (ok) return true;
+  }
+  return false;
+};
 
 const CATEGORIES = [
-  { id: 'ones',   label: 'エース (1の目)',  upper: true, calc: d => count(d, 1) * 1 },
-  { id: 'twos',   label: 'デュース (2の目)', upper: true, calc: d => count(d, 2) * 2 },
-  { id: 'threes', label: 'トレイ (3の目)',   upper: true, calc: d => count(d, 3) * 3 },
-  { id: 'fours',  label: 'フォア (4の目)',   upper: true, calc: d => count(d, 4) * 4 },
-  { id: 'fives',  label: 'ファイブ (5の目)', upper: true, calc: d => count(d, 5) * 5 },
-  { id: 'sixes',  label: 'シックス (6の目)', upper: true, calc: d => count(d, 6) * 6 },
-  { id: 'choice', label: 'チョイス(全部の合計)', calc: d => sum(d) },
-  { id: 'four',   label: 'フォーカード(同じ目4つ以上)', calc: d => counts(d).some(c => c >= 4) ? sum(d) : 0 },
+  { id: 'ones',   label: 'エース (1の目)',  upper: true, calc: d => count(d, 1) * 1,
+    desc: '1の目が出たサイコロの数 × 1点。例: 1が3個なら3点。上段の合計が63点以上でボーナス35点。' },
+  { id: 'twos',   label: 'デュース (2の目)', upper: true, calc: d => count(d, 2) * 2,
+    desc: '2の目が出たサイコロの数 × 2点。例: 2が3個なら6点。上段の合計が63点以上でボーナス35点。' },
+  { id: 'threes', label: 'トレイ (3の目)',   upper: true, calc: d => count(d, 3) * 3,
+    desc: '3の目が出たサイコロの数 × 3点。例: 3が3個なら9点。上段の合計が63点以上でボーナス35点。' },
+  { id: 'fours',  label: 'フォア (4の目)',   upper: true, calc: d => count(d, 4) * 4,
+    desc: '4の目が出たサイコロの数 × 4点。例: 4が3個なら12点。上段の合計が63点以上でボーナス35点。' },
+  { id: 'fives',  label: 'ファイブ (5の目)', upper: true, calc: d => count(d, 5) * 5,
+    desc: '5の目が出たサイコロの数 × 5点。例: 5が3個なら15点。上段の合計が63点以上でボーナス35点。' },
+  { id: 'sixes',  label: 'シックス (6の目)', upper: true, calc: d => count(d, 6) * 6,
+    desc: '6の目が出たサイコロの数 × 6点。例: 6が3個なら18点。上段の合計が63点以上でボーナス35点。' },
+  { id: 'choice', label: 'チョイス(全部の合計)', calc: d => sum(d),
+    desc: '5個すべての目の合計点。どんな出目でも使えるので、困ったときの逃げ道になる役。' },
+  { id: 'four',   label: 'フォーカード(同じ目4つ以上)', calc: d => counts(d).some(c => c >= 4) ? sum(d) : 0,
+    desc: '同じ目が4個以上そろうと、5個すべての目の合計点。そろわなければ0点。' },
   { id: 'full',   label: 'フルハウス(3つ+2つ)', calc: d => {
       const c = counts(d).filter(x => x > 0).sort();
       return c.length === 2 && c[0] === 2 && c[1] === 3 ? sum(d) : 0;
-  } },
-  { id: 'small',  label: 'スモールストレート(1-2-3-4-5)', calc: d => sortedKey(d) === '12345' ? 15 : 0 },
-  { id: 'big',    label: 'ビッグストレート(2-3-4-5-6)',   calc: d => sortedKey(d) === '23456' ? 30 : 0 },
-  { id: 'yacht',  label: 'ヨット(5つ全部同じ)', calc: d => counts(d).some(c => c === 5) ? 50 : 0 },
+    },
+    desc: '同じ目3個+別の同じ目2個の組み合わせで、5個すべての目の合計点。5個全部同じはフルハウスになりません。' },
+  { id: 'small',  label: 'Sストレート(4つ連続)', calc: d => hasRun(d, 4) ? 15 : 0,
+    desc: '4個以上が連続した数字(1-2-3-4 / 2-3-4-5 / 3-4-5-6のどれか)で15点。残り1個の目は何でもOK。' },
+  { id: 'big',    label: 'Bストレート(5つ連続)', calc: d => hasRun(d, 5) ? 30 : 0,
+    desc: '5個すべてが連続した数字(1-2-3-4-5 または 2-3-4-5-6)で30点。' },
+  { id: 'yacht',  label: 'ヨット(5つ全部同じ)', calc: d => counts(d).some(c => c === 5) ? 50 : 0,
+    desc: '5個すべて同じ目で50点。いちばん高い、ゲーム名と同じ役。' },
 ];
 
 const BONUS_LINE = 63;   // 上段の合計がこれ以上でボーナス
@@ -36,6 +57,7 @@ function newGame() {
   state.held = [false, false, false, false, false];
   state.rollsLeft = MAX_ROLLS;
   state.scores = {};
+  state.openDesc = null;
   CATEGORIES.forEach(c => { state.scores[c.id] = null; });
   render(false);
 }
@@ -80,6 +102,11 @@ function chooseCategory(id) {
   render(false);
 }
 
+function toggleDesc(id) {
+  state.openDesc = state.openDesc === id ? null : id;
+  render(false);
+}
+
 // ---------- 描画 ----------
 const PIPS = {
   1: [5], 2: [1, 9], 3: [1, 5, 9],
@@ -110,7 +137,10 @@ function scoreRowHTML(cat) {
   } else {
     cell = `<td class="num empty">-</td>`;
   }
-  return `<tr><th scope="row">${cat.label}</th>${cell}</tr>`;
+  const open = state.openDesc === cat.id;
+  const row = `<tr><th scope="row"><button type="button" class="label-btn" data-desc="${cat.id}" aria-expanded="${open}">${cat.label}</button></th>${cell}</tr>`;
+  const desc = open ? `<tr class="desc"><td colspan="2">${cat.desc}</td></tr>` : '';
+  return row + desc;
 }
 
 function render(animate) {
@@ -162,8 +192,10 @@ document.getElementById('dice').addEventListener('click', e => {
   if (btn) toggleHold(Number(btn.dataset.index));
 });
 document.getElementById('card').addEventListener('click', e => {
-  const btn = e.target.closest('.pick');
-  if (btn) chooseCategory(btn.dataset.cat);
+  const pick = e.target.closest('.pick');
+  if (pick) { chooseCategory(pick.dataset.cat); return; }
+  const label = e.target.closest('.label-btn');
+  if (label) toggleDesc(label.dataset.desc);
 });
 
 newGame();
