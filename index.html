@@ -3,29 +3,47 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#26292c">
   <title>ヨット</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="game">
-    <header class="top">
-      <h1>ヨット</h1>
-      <p id="turn" class="turn"></p>
-    </header>
+    <section class="board" aria-label="ゲーム盤">
+      <header class="top">
+        <h1>ヨット</h1>
+        <div class="status">
+          <span id="turn" class="turn"></span>
+          <span id="lamps" class="lamps" role="img"></span>
+        </div>
+      </header>
 
-    <section class="table" aria-label="サイコロ">
-      <div id="dice" class="dice"></div>
+      <div class="tray" id="tray">
+        <p class="cap">キープ(振り直さないサイコロ)</p>
+        <div class="rail" id="rail"></div>
+        <div class="felt" id="felt"></div>
+      </div>
+
       <p id="message" class="message"></p>
-      <button id="roll" class="roll" type="button"></button>
+
+      <div class="controls">
+        <button id="roll" class="cup" type="button">
+          <span class="cup-main"></span>
+          <span class="cup-sub"></span>
+        </button>
+      </div>
+      <button id="restart" class="restart" type="button">最初からやり直す</button>
     </section>
 
-    <section aria-label="スコアカード">
+    <aside class="sheet" aria-label="スコアシート">
+      <div class="sheet-head">
+        <h2>スコアシート</h2>
+        <p>役の名前をタップすると説明が開きます</p>
+      </div>
       <table class="card">
         <tbody id="card"></tbody>
       </table>
-    </section>
-
-    <button id="restart" class="restart" type="button">最初からやり直す</button>
+    </aside>
   </main>
   <script src="script.js"></script>
 </body>

@@ -51,13 +51,25 @@ const MAX_ROLLS = 3;
 
 // ---------- 状態 ----------
 const state = {};
+const rand = (a, b) => Math.random() * (b - a) + a;
+// サイコロが机の上に転がったときの「ばらつき」(ずれと傾き)
+const newPose = () => ({
+  dx: Math.round(rand(-12, 12)),
+  dy: Math.round(rand(-34, 34)),
+  rot: Math.round(rand(-30, 30)),
+});
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SETTLE_MS = 1300; // サイコロが止まるまでの時間
 
 function newGame() {
   state.dice = [null, null, null, null, null];
   state.held = [false, false, false, false, false];
+  state.pose = state.dice.map(newPose);
   state.rollsLeft = MAX_ROLLS;
   state.scores = {};
   state.openDesc = null;
+  state.lastFilled = null;
+  state.busy = false;
   CATEGORIES.forEach(c => { state.scores[c.id] = null; });
   render(false);
 }
@@ -78,23 +90,38 @@ function grandTotal() {
 
 // ---------- 操作 ----------
 function rollDice() {
-  if (state.rollsLeft <= 0 || isGameOver()) return;
+  if (state.busy || state.rollsLeft <= 0 || isGameOver()) return;
   state.dice = state.dice.map((d, i) =>
     (state.held[i] && d !== null) ? d : Math.floor(Math.random() * 6) + 1);
+  state.pose = state.pose.map((p, i) => state.held[i] ? p : newPose());
   state.rollsLeft--;
+  state.lastFilled = null;
+  state.busy = !reduceMotion();
+  if (state.busy) {
+    shakeCup();
+    setTimeout(() => { state.busy = false; }, SETTLE_MS);
+  }
   render(true);
 }
 
+function shakeCup() {
+  const cup = document.getElementById('roll');
+  cup.classList.remove('shake');
+  void cup.offsetWidth; // アニメーションをやり直すための再描画
+  cup.classList.add('shake');
+}
+
 function toggleHold(i) {
-  if (!hasRolled() || state.rollsLeft === 0 || isGameOver()) return;
+  if (state.busy || !hasRolled() || state.rollsLeft === 0 || isGameOver()) return;
   state.held[i] = !state.held[i];
   render(false);
 }
 
 function chooseCategory(id) {
-  if (!hasRolled() || state.scores[id] !== null || isGameOver()) return;
+  if (state.busy || !hasRolled() || state.scores[id] !== null || isGameOver()) return;
   const cat = CATEGORIES.find(c => c.id === id);
   state.scores[id] = cat.calc(state.dice);
+  state.lastFilled = id;
   // 次のターンの準備
   state.dice = [null, null, null, null, null];
   state.held = [false, false, false, false, false];
@@ -113,25 +140,37 @@ const PIPS = {
   4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9],
 };
 
-function dieHTML(value, i, animate) {
+function dieHTML(i, where, animate) {
+  const v = state.dice[i];
+  const p = state.pose[i];
   const held = state.held[i];
-  const cls = ['die'];
-  if (value === null) cls.push('blank');
-  if (held) cls.push('held');
-  if (animate && !held) cls.push('rolling');
-  const pips = value === null ? '' :
-    [1, 2, 3, 4, 5, 6, 7, 8, 9]
-      .map(p => `<span class="pip${PIPS[value].includes(p) ? ' on' : ''}"></span>`).join('');
-  const label = value === null ? 'まだ振っていないサイコロ'
-    : `${value}の目${held ? '(キープ中)' : ''}`;
-  return `<button type="button" class="${cls.join(' ')}" data-index="${i}" aria-label="${label}" aria-pressed="${held}">${pips}</button>`;
+  const cls = ['die', `v${v}`];
+  if (where === 'felt' && animate) cls.push('tumble');
+  const pips = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    .map(n => `<span class="pip${PIPS[v].includes(n) ? ' on' : ''}"></span>`).join('');
+  const style = where === 'felt'
+    ? ` style="--i:${i};--dx:${p.dx};--dy:${p.dy};--rot:${p.rot}deg"` : '';
+  const label = `${v}の目${held ? '(キープ中。タップで戻す)' : '(タップでキープ)'}`;
+  return `<button type="button" class="${cls.join(' ')}" data-index="${i}"${style} aria-label="${label}" aria-pressed="${held}">${pips}</button>`;
+}
+
+function resultHTML() {
+  const total = grandTotal();
+  const rank = total >= 200 ? '名人級!' : total >= 160 ? 'じょうず!' : total >= 120 ? 'いい調子' : 'まだまだ伸びしろあり';
+  return `<div class="result">
+    <p class="r-label">ゲーム終了</p>
+    <p class="r-total">${total}<small>点</small></p>
+    <p class="r-rank">${rank}</p>
+    <button type="button" class="again">もう一度遊ぶ</button>
+  </div>`;
 }
 
 function scoreRowHTML(cat) {
   const fixed = state.scores[cat.id];
   let cell;
   if (fixed !== null) {
-    cell = `<td class="num fixed">${fixed}</td>`;
+    const just = state.lastFilled === cat.id ? ' just' : '';
+    cell = `<td class="num fixed${just}">${fixed}</td>`;
   } else if (hasRolled()) {
     cell = `<td class="num"><button type="button" class="pick" data-cat="${cat.id}">${cat.calc(state.dice)}</button></td>`;
   } else {
@@ -144,39 +183,56 @@ function scoreRowHTML(cat) {
 }
 
 function render(animate) {
-  document.getElementById('dice').innerHTML =
-    state.dice.map((d, i) => dieHTML(d, i, animate)).join('');
+  const over = isGameOver();
+
+  // キープ置き場
+  document.getElementById('rail').innerHTML = [0, 1, 2, 3, 4].map(i =>
+    `<div class="slot">${state.held[i] && state.dice[i] !== null ? dieHTML(i, 'rail', false) : ''}</div>`).join('');
+
+  // 机(フェルト)の上
+  let felt = '';
+  if (hasRolled()) {
+    felt += [0, 1, 2, 3, 4].filter(i => !state.held[i]).map(i => dieHTML(i, 'felt', animate)).join('');
+  } else if (!over) {
+    felt += '<p class="hint">下のカップをタップして、サイコロを振ろう</p>';
+  }
+  if (over) felt += resultHTML();
+  document.getElementById('felt').innerHTML = felt;
 
   // メッセージ
   const msg = document.getElementById('message');
-  if (isGameOver()) {
-    msg.textContent = `ゲーム終了! 合計 ${grandTotal()} 点`;
+  if (over) {
+    msg.textContent = `全部の役が埋まりました。合計 ${grandTotal()} 点`;
   } else if (!hasRolled()) {
-    msg.textContent = 'サイコロを振ってターンを始めましょう';
+    msg.textContent = 'カップを振ってターンを始めましょう';
   } else if (state.rollsLeft > 0) {
-    msg.textContent = '残したいサイコロをタップ。振り直すか、右の点数をタップして役を決めます';
+    msg.textContent = '残したいサイコロをタップしてキープ。振り直すか、シートの点数をタップして役を決めます';
   } else {
-    msg.textContent = '振り直しは終わり。点数をタップして役を決めてください';
+    msg.textContent = '振り直しは終わり。シートの点数をタップして役を決めてください';
   }
 
-  // ボタン
-  const roll = document.getElementById('roll');
-  roll.textContent = state.rollsLeft === MAX_ROLLS
-    ? 'サイコロを振る' : `振り直す(あと${state.rollsLeft}回)`;
-  roll.disabled = state.rollsLeft === 0 || isGameOver();
+  // カップ(振るボタン)とランプ
+  const cup = document.getElementById('roll');
+  cup.querySelector('.cup-main').textContent = state.rollsLeft === MAX_ROLLS ? '振る' : '振り直す';
+  cup.querySelector('.cup-sub').textContent = over ? 'おしまい'
+    : state.rollsLeft === 0 ? 'もう振れない' : `あと${state.rollsLeft}回`;
+  cup.disabled = state.rollsLeft === 0 || over;
 
-  // ターン表示
-  document.getElementById('turn').textContent = isGameOver()
+  const lamps = document.getElementById('lamps');
+  lamps.setAttribute('aria-label', `振り直しの残り${state.rollsLeft}回`);
+  lamps.innerHTML = Array.from({ length: MAX_ROLLS }, (_, k) =>
+    `<i class="lamp${k < state.rollsLeft ? ' on' : ''}"></i>`).join('');
+
+  document.getElementById('turn').textContent = over
     ? '終了' : `ターン ${filledCount() + 1} / ${CATEGORIES.length}`;
 
-  // スコアカード
+  // スコアシート
   const upper = CATEGORIES.filter(c => c.upper);
   const lower = CATEGORIES.filter(c => !c.upper);
-  const up = upperTotal();
   document.getElementById('card').innerHTML =
     upper.map(scoreRowHTML).join('') +
     `<tr class="sub"><th scope="row">上段の合計(${BONUS_LINE}点以上でボーナス${BONUS_POINT}点)</th>
-       <td class="num">${up} / ${BONUS_LINE}</td></tr>` +
+       <td class="num">${upperTotal()} / ${BONUS_LINE}</td></tr>` +
     `<tr class="sub"><th scope="row">ボーナス</th><td class="num">${bonus()}</td></tr>` +
     lower.map(scoreRowHTML).join('') +
     `<tr class="total"><th scope="row">合計</th><td class="num">${grandTotal()}</td></tr>`;
@@ -187,9 +243,10 @@ document.getElementById('roll').addEventListener('click', rollDice);
 document.getElementById('restart').addEventListener('click', () => {
   if (filledCount() === 0 || isGameOver() || confirm('今のゲームを破棄して最初からやり直しますか?')) newGame();
 });
-document.getElementById('dice').addEventListener('click', e => {
-  const btn = e.target.closest('.die');
-  if (btn) toggleHold(Number(btn.dataset.index));
+document.getElementById('tray').addEventListener('click', e => {
+  const die = e.target.closest('.die');
+  if (die) { toggleHold(Number(die.dataset.index)); return; }
+  if (e.target.closest('.again')) newGame();
 });
 document.getElementById('card').addEventListener('click', e => {
   const pick = e.target.closest('.pick');
